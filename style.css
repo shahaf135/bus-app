@@ -50,7 +50,7 @@ a.primary { display: inline-flex; align-items: center; text-decoration: none }
 .sub { margin: -8px 0 16px; color: var(--muted) }
 
 /* The route number as it is painted on the stop sign */
-.plate { display: inline-block; min-width: 44px; padding: 0 8px; text-align: center; font-weight: 600; line-height: 28px; background: var(--sign); color: var(--ink); border-radius: 4px }
+.plate { display: inline-block; min-width: 44px; padding: 0 8px; text-align: center; font-weight: 600; line-height: 28px; background: var(--ride, var(--sign)); color: var(--on-ride, var(--ink)); border-radius: 4px }
 /* How far to trust a time: green is live, orange an estimate, black the timetable */
 .quality { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 14px }
 .quality::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: currentColor }
@@ -68,7 +68,7 @@ a.primary { display: inline-flex; align-items: center; text-decoration: none }
 .map { height: 320px; margin-block: 16px 24px; border: 1px solid var(--line); border-radius: 16px; background: var(--line); isolation: isolate }
 .route > li { display: grid; grid-template-columns: 48px 1fr; gap: 24px; padding-bottom: 24px; position: relative }
 .route > li > div { display: grid; gap: 4px; min-width: 0; justify-items: start }
-.route > li::before { content: ""; position: absolute; inset-inline-start: 57px; top: 12px; bottom: -12px; width: 6px; background: var(--sign); border-inline: 1px solid var(--ink) }
+.route > li::before { content: ""; position: absolute; inset-inline-start: 57px; top: 12px; bottom: -12px; width: 6px; background: var(--ride, var(--sign)); border-inline: 1px solid var(--ink) }
 .route > .on-foot::before { background: none; border: 0; border-inline-start: 4px dotted var(--muted); inset-inline-start: 58px; width: 0 }
 .route > li::after { content: ""; position: absolute; inset-inline-start: 54px; top: 6px; width: 12px; height: 12px; border-radius: 50%; background: var(--surface); border: 2px solid var(--text) }
 .route > .end { padding-bottom: 0 }
@@ -113,6 +113,7 @@ details li { padding: 4px 0; color: var(--muted) }
 
 .maplibregl-map { position: relative; overflow: hidden }
 .maplibregl-canvas { position: absolute; top: 0; left: 0 }
+.leaflet-marker-icon.stop { padding: 6px } /* a small flag that is still easy to tap */
 .me { background: #5b16f0; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 1px 4px rgb(0 0 0 / .4) }
 /* Behind the dot, which is its centre */
 .me i { display: none; position: absolute; z-index: -1; inset: -56px; border-radius: 50%; background: radial-gradient(#5b16f099, #5b16f000 70%); mask: conic-gradient(from -28deg, #000 56deg, #0000 0); rotate: var(--heading) }

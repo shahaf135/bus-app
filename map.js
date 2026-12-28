@@ -1,9 +1,9 @@
 import * as Leaflet from './vendor/leaflet.js';
-import { decodePolyline, isStreet } from './lib.js';
+import { decodePolyline, isStreet, rideColors } from './lib.js';
 import { stopsIn } from './api.js';
 import { streetMap } from './street-map.js';
 
-const INK = '#1c1d1a', SIGN = '#ffcb05';
+const INK = '#1c1d1a';
 let left = null; // where the map stood when a stop was opened from it, to return there
 
 /** Draws the stops in view once the map is close enough. Tapping one opens its departures. */
@@ -61,7 +61,7 @@ export function askForCompass() {
 
 export const DEST = { fillColor: '#d93025', color: '#fff', radius: 10 };
 // The flags stand on their stop: the foot of the pole marks the place.
-const sign = name => Leaflet.icon({ iconUrl: `stop-${name}.svg`, iconSize: [30, 40], iconAnchor: [5, 39] });
+const sign = name => Leaflet.icon({ iconUrl: `stop-${name}.svg`, className: 'stop', iconSize: [33, 40], iconAnchor: [9, 33] });
 const BUS = sign('bus'), RAIL = sign('rail');
 const stopIcon = s => s.modes?.length && !s.modes.some(m => m === 'BUS' || m === 'COACH') ? RAIL : BUS;
 
@@ -86,7 +86,7 @@ export function drawRoute(map, it) {
     all.push(...pts);
     const walk = l.mode === 'WALK', dashArray = walk ? '1 10' : null;
     Leaflet.polyline(pts, { color: INK, weight: 8, dashArray }).addTo(map);
-    Leaflet.polyline(pts, { color: walk ? '#fff' : SIGN, weight: 4, dashArray }).addTo(map);
+    Leaflet.polyline(pts, { color: walk ? '#fff' : rideColors(it, l)[0], weight: 4, dashArray }).addTo(map);
     if (!isStreet(l)) for (const p of [l.from, l.to]) addDot(map, p, p.name, { radius: 6, weight: 2 });
   }
   if (!restored(map)) map.fitBounds(all, { paddingTopLeft: [24, 72], paddingBottomRight: [24, 24] });

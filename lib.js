@@ -63,7 +63,13 @@ const MODES = {
 };
 export const modeName = mode => MODES[mode] ?? (/RAIL|SUBURBAN|METRO|LONG_DISTANCE/.test(mode) ? 'רכבת' : 'קו');
 // Trains have no short name here, only a train number in the headsign.
+export const TRAIN = /RAIL|SUBURBAN|LONG_DISTANCE/;
+/** A route that rides both a bus and a train. */
+export const isMixed = it => it.legs.some(l => /BUS|COACH/.test(l.mode)) && it.legs.some(l => TRAIN.test(l.mode));
 export const isStreet = leg => ['WALK', 'BIKE', 'CAR'].includes(leg.mode);
+// Line colour and the text on it, one for each ride. Green, orange and black are left out: they tell how far to trust a time.
+const RIDES = [['#ffcb05', '#1c1d1a'], ['#1668d9', '#fff'], ['#c2257f', '#fff'], ['#0b7f95', '#fff'], ['#8a5a3c', '#fff']];
+export const rideColors = (it, leg) => RIDES[Math.max(0, it.legs.filter(l => !isStreet(l)).indexOf(leg)) % RIDES.length];
 export const lineName = x => x.routeShortName || [modeName(x.mode), /^\d+$/.test(x.headsign) && x.headsign].filter(Boolean).join(' ');
 
 /** Value for the API's fromPlace / toPlace. */

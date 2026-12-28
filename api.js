@@ -1,6 +1,6 @@
 // Routing and schedules: Transitous (https://transitous.org/api/), free for open-source, non-commercial apps only.
 // Bus positions: Open Bus Stride (https://open-bus-stride-api.hasadna.org.il), 13 to 20 minutes behind.
-import { inIsrael, placeParam, estimateDelay, stretchDelays } from './lib.js';
+import { TRAIN, isMixed, inIsrael, placeParam, estimateDelay, stretchDelays } from './lib.js';
 
 const TRANSITOUS = 'https://api.transitous.org/api/', STRIDE = 'https://open-bus-stride-api.hasadna.org.il/';
 const MINUTE = 60000;
@@ -22,12 +22,19 @@ export async function search(text, { signal }) {
   }));
 }
 
-const RAIL = { rail: ['RAIL', /RAIL|SUBURBAN|LONG_DISTANCE/], tram: ['TRAM,SUBWAY', /TRAM|SUBWAY/] };
+const RAIL = { rail: ['RAIL', TRAIN], tram: ['TRAM,SUBWAY', /TRAM|SUBWAY/] };
 
 export async function plan({ from, to, time, arriveBy, by }) {
   const ask = params => transit('v6/plan', { fromPlace: placeParam(from), toPlace: placeParam(to), time, arriveBy, numItineraries: 5, ...params });
   if (by === 'car' || by === 'bike') return (await ask({ directModes: by.toUpperCase(), transitModes: '', maxDirectTime: 6 * 3600 })).direct;
   if (by === 'bus') return (await ask({ transitModes: 'BUS,COACH' })).itineraries;
+  // The nearest 8 to the asked time, in order.
+  const nearest = found => found.sort((a, b) => a.startTime.localeCompare(b.startTime)).slice(...(arriveBy ? [-8] : [0, 8]));
+  if (by === 'mixed') {
+    // Asks for many, since most of what comes back can be buses alone.
+    const { itineraries } = await ask({ transitModes: `BUS,COACH,${RAIL.rail[0]}`, numItineraries: 30 });
+    return nearest(itineraries.filter(isMixed));
+  }
   if (RAIL[by]) {
     // Buses that feed the train, plus the train alone with a longer walk, which the first search leaves out as slower.
     const [modes, isRail] = RAIL[by];
@@ -36,7 +43,7 @@ export async function plan({ from, to, time, arriveBy, by }) {
       ask({ transitModes: modes, maxPreTransitTime: 2700, maxPostTransitTime: 2700 }),
     ]);
     const rides = found.flatMap(r => r.itineraries).filter(it => it.legs.some(l => isRail.test(l.mode)));
-    return [...new Map(rides.map(it => [it.startTime + it.endTime, it])).values()].sort((a, b) => a.startTime.localeCompare(b.startTime)).slice(0, 8);
+    return nearest([...new Map(rides.map(it => [it.startTime + it.endTime, it])).values()]);
   }
   const r = await ask();
   return [...r.direct, ...r.itineraries];

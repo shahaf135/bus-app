@@ -92,3 +92,15 @@ test('the rest of the trip is stretched by the pace of the buses, and never shor
   assert.deepEqual(L.stretchDelays([bus(2, 0)]).map(minutes), [0]);
   assert.deepEqual(L.stretchDelays([]), []);
 });
+
+test('a mixed route rides both a bus and a train', () => {
+  const route = (...modes) => ({ legs: modes.map(mode => ({ mode })) });
+  assert.ok(L.isMixed(route('WALK', 'BUS', 'REGIONAL_RAIL')));
+  assert.ok(!L.isMixed(route('WALK', 'BUS', 'TRAM')));
+  assert.ok(!L.isMixed(route('WALK', 'REGIONAL_RAIL')));
+});
+
+test('the line colour changes at every transfer, not on a walk', () => {
+  const legs = ['WALK', 'BUS', 'WALK', 'RAIL', 'BUS'].map(mode => ({ mode })), color = i => L.rideColors({ legs }, legs[i])[0];
+  assert.equal(new Set([1, 3, 4].map(color)).size, 3);
+});

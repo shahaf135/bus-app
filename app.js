@@ -1,6 +1,6 @@
 import * as api from './api.js';
 import { createMap, addDot, show, addMe, askForCompass, drawRoute, HERE, DEST } from './map.js';
-import { time, toLocalInput, fromLocalInput, dayLabel, duration, untilText, distance, modeName, lineName, destination, addFavorite, isStreet, streets, withLive } from './lib.js';
+import { time, toLocalInput, fromLocalInput, dayLabel, duration, untilText, distance, modeName, lineName, destination, addFavorite, isStreet, rideColors, streets, withLive } from './lib.js';
 
 const view = document.getElementById('view');
 const trip = { from: null, to: null, by: 'all', when: 'now', at: '', results: null };
@@ -16,6 +16,7 @@ function h(tag, props = {}, ...children) {
   return el;
 }
 
+const rideStyle = (it, l) => { const [line, text] = rideColors(it, l); return `--ride: ${line}; --on-ride: ${text}`; };
 const plate = x => h('span', { className: 'plate' }, h('bdi', {}, lineName(x)));
 const QUALITY = { live: 'בזמן אמת', partial: 'הערכה', schedule: 'לפי לוח זמנים' };
 const quality = q => h('span', { className: `quality ${q}` }, QUALITY[q]);
@@ -38,7 +39,7 @@ function locate() {
   return new Promise((resolve, reject) => {
     if (!navigator.geolocation) return reject(new Error('no geolocation'));
     navigator.geolocation.getCurrentPosition(
-      p => resolve({ name: 'המיקום שלי', lat: p.coords.latitude, lon: p.coords.longitude }),
+      p => resolve({ mine: true, name: 'המיקום שלי', lat: p.coords.latitude, lon: p.coords.longitude }),
       reject, { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
   });
 }
@@ -46,28 +47,19 @@ const NO_LOCATION = 'לא התקבל מיקום. אפשר לאשר גישה למ
 const ISRAEL_CENTER = [{ lat: 32.12, lon: 34.75 }, { lat: 32.02, lon: 34.85 }]; // shown until the location arrives
 
 /**
- * Asks for the location when a map opens and when the app is reopened, and starts the map there.
- * busy says the map is showing something else, covered how much of its bottom is hidden.
+ * Asks for the location when a map opens and when the app is reopened. onFound gets it, and whether to move the map there.
+ * busy says the screen no longer wants it. returned says the map went back to where it was left.
  */
-function startAtMe(map, { returned, onFail, busy = () => false, covered = () => 0 }) {
-  let dot, gone = false;
+function startAtMe(map, { returned, onFound, onFail, busy = () => false }) {
+  let gone = false;
   const find = move => {
     if (document.hidden || busy()) return;
-    locate().then(here => {
-      if (gone || busy()) return;
-      dot?.remove();
-      dot = addMe(map, here);
-      if (move) show(map, [here], covered());
-    }, () => { if (!gone && !busy()) onFail(); });
+    locate().then(here => { if (!gone && !busy()) onFound(here, move); }, () => { if (!gone && !busy()) onFail(); });
   };
   const reopened = () => find(true);
   document.addEventListener('visibilitychange', reopened);
   find(!returned);
-  return {
-    find: reopened,
-    hide: () => dot?.remove(),
-    stop: () => { gone = true; document.removeEventListener('visibilitychange', reopened); map.remove(); },
-  };
+  return { find: reopened, stop: () => { gone = true; document.removeEventListener('visibilitychange', reopened); map.remove(); } };
 }
 
 /** Search field with suggestions. onPick gets a place, or null once the text no longer matches the pick. */
@@ -107,7 +99,7 @@ function placeField({ label, value, withLocation, extra, onPick }) {
   const el = h('div', { className: 'field' },
     h('div', { className: 'field-head' }, h('label', { htmlFor: input.id }, label), locateButton, extra), input, note, list);
   el.addEventListener('focusout', e => { if (!el.contains(e.relatedTarget)) setTimeout(() => { if (!el.contains(document.activeElement)) { list.hidden = true; view.classList.remove('typing'); } }, 200); });
-  input.addEventListener('focus', () => { list.hidden = !list.children.length; view.classList.add('typing'); });
+  input.addEventListener('focus', () => { input.select(); list.hidden = !list.children.length; view.classList.add('typing'); });
   return el;
 }
 
@@ -133,7 +125,7 @@ function favoritesRow() {
     } }, '×'))));
 }
 
-const BY = { all: 'כל הקווים', bus: 'אוטובוס', rail: 'רכבת', tram: 'רכבת קלה', car: 'רכב', bike: 'אופניים' };
+const BY = { all: 'כל הקווים', bus: 'אוטובוס', rail: 'רכבת', mixed: 'אוטובוס ורכבת', tram: 'רכבת קלה', car: 'רכב', bike: 'אופניים' };
 
 function planView() {
   const error = h('p', { className: 'note', role: 'alert' });
@@ -148,11 +140,12 @@ function planView() {
     if (name) { trip.to = { ...trip.to, name }; storeFavorites(addFavorite(favorites(), trip.to)); }
   } }, 'שמירה במועדפים');
   const mapEl = h('div', { className: 'backdrop' });
-  const picked = () => {
+  const picked = (move = true) => {
     error.textContent = '';
     save.hidden = !trip.to || favorites().some(f => f.name === trip.to.name);
-    showPlaces();
+    showPlaces(move);
   };
+  const from = placeField({ label: 'מוצא', value: trip.from, withLocation: true, onPick: p => { trip.from = p; picked(); } });
   const form = h('form', { className: 'panel', onsubmit: e => {
     e.preventDefault();
     error.textContent = !trip.from ? 'יש לבחור מוצא מהרשימה' : !trip.to ? 'יש לבחור יעד מהרשימה'
@@ -162,7 +155,7 @@ function planView() {
     location.hash = '#results';
   } },
     h('header', {}, h('img', { src: 'icon-bus.png', alt: '', width: 32, height: 32 }), h('h1', { tabIndex: -1 }, 'לאן נוסעים')), favoritesRow(),
-    placeField({ label: 'מוצא', value: trip.from, withLocation: true, onPick: p => { trip.from = p; picked(); } }),
+    from,
     placeField({ label: 'יעד', value: trip.to, extra: [save, swap], onPick: p => { trip.to = p; picked(); } }),
     h('div', { className: 'when' }, by, when, at), error,
     h('button', { className: 'primary' }, 'חיפוש מסלול'));
@@ -170,20 +163,23 @@ function planView() {
   view.append(mapEl, form);
 
   const map = createMap(mapEl);
-  let dots = [], me;
+  let dots = [];
   // The panel covers the lower part of the map, so keep the places above it.
   const covered = () => mapEl.offsetHeight - Math.max(form.offsetTop, 160);
-  function showPlaces() {
+  const places = () => [trip.from, trip.to].filter(Boolean);
+  function showPlaces(move) {
     dots.forEach(d => d.remove());
-    if (trip.from || trip.to) me?.hide();
-    const places = [trip.from, trip.to].filter(Boolean);
-    dots = places.map(p => addDot(map, p, p.name, p === trip.to ? DEST : HERE));
-    if (places.length) show(map, places, covered());
+    dots = places().map(p => p.mine ? addMe(map, p) : addDot(map, p, p.name, p === trip.to ? DEST : HERE));
+    if (move && dots.length) show(map, places(), covered());
   }
-  const returned = show(map, ISRAEL_CENTER, covered());
-  picked();
-  me = startAtMe(map, { returned, covered, busy: () => trip.from || trip.to, onFail: () => { error.textContent = NO_LOCATION; } });
-  leave = me.stop;
+  const returned = show(map, places().length ? places() : ISRAEL_CENTER, covered());
+  picked(false);
+  // The trip starts where the person is, unless they chose or are typing another origin, or are heading here.
+  const fromInput = from.querySelector('input');
+  leave = startAtMe(map, { returned,
+    busy: () => trip.to?.mine || (trip.from ? !trip.from.mine : fromInput.value) || document.activeElement === fromInput,
+    onFound: (here, move) => { trip.from = here; fromInput.value = here.name; picked(move); },
+    onFail: () => { if (!trip.from) error.textContent = NO_LOCATION; } }).stop;
 }
 
 // The licences of the data and the maps require these credits. They open from the info button on every map.
@@ -229,7 +225,7 @@ function resultCard(it, i) {
     h('div', { className: 'card-top' },
       h('strong', {}, h('bdi', { dir: 'ltr' }, `${time(it.startTime)} – ${time(it.endTime)}`)), h('span', {}, duration(it.duration))),
     h('div', { className: 'legs' }, shownLegs(it).map(l => isStreet(l)
-      ? h('span', { className: 'walk' }, `${modeName(l.mode)} ${duration(l.duration)}`) : plate(l))),
+      ? h('span', { className: 'walk' }, `${modeName(l.mode)} ${duration(l.duration)}`) : h('span', { style: rideStyle(it, l) }, plate(l)))),
     h('p', {}, date && `${date} · `, ride ? ['עלייה ב-', h('bdi', {}, time(ride.startTime)), ' בתחנת ', h('bdi', {}, ride.from.name), ' ', quality(ride.realTime ? 'live' : 'schedule')]
       : main ? distance(main.distance) : 'כל הדרך ברגל'),
     it.legs.some(l => l.cancelled) && h('p', { className: 'bad' }, 'אחת הנסיעות בוטלה'));
@@ -243,21 +239,21 @@ function tripView(index) {
     h('h1', { tabIndex: -1 }, h('bdi', { dir: 'ltr' }, `${time(it.startTime)} – ${time(it.endTime)}`)),
     h('p', { className: 'sub' }, [dayLabel(it.startTime), duration(it.duration), it.transfers === 1 ? 'החלפה אחת' : it.transfers > 1 ? `${it.transfers} החלפות` : ''].filter(Boolean).join(' · ')),
     mapEl,
-    h('ol', { className: 'route' }, shownLegs(it).map(legItem),
+    h('ol', { className: 'route' }, shownLegs(it).map(l => legItem(l, it)),
       h('li', { className: 'end' }, h('b', {}, time(it.endTime)), h('div', {}, h('strong', {}, h('bdi', {}, trip.to.name))))));
   const map = createMap(mapEl);
   leave = () => map.remove();
   drawRoute(map, it);
 }
 
-function legItem(l) {
+function legItem(l, it) {
   if (isStreet(l)) return h('li', { className: l.mode === 'WALK' ? 'on-foot' : '' }, h('b', {}, time(l.startTime)),
     h('div', {}, h('span', {}, `${modeName(l.mode)} ${duration(l.duration)}`, l.distance ? ` · ${distance(l.distance)}` : ''),
       l.mode === 'CAR' && h('a', { className: 'primary', target: '_blank', rel: 'noopener', href: `https://waze.com/ul?ll=${l.to.lat},${l.to.lon}&navigate=yes` }, 'ניווט ב-Waze'),
       l.mode !== 'WALK' && l.steps?.length > 0 && h('details', {}, h('summary', {}, 'הרחובות בדרך'),
         h('ol', {}, streets(l.steps).map(d => h('li', {}, h('bdi', {}, d.street), ` · ${distance(d.meters)}`))))));
   const between = l.intermediateStops ?? [];
-  return h('li', {}, h('b', {}, time(l.startTime)), h('div', {},
+  return h('li', { style: rideStyle(it, l) }, h('b', {}, time(l.startTime)), h('div', {},
     l.from.stopId ? h('a', { href: `#stop/${encodeURIComponent(l.from.stopId)}` }, h('strong', {}, h('bdi', {}, l.from.name))) : h('strong', {}, h('bdi', {}, l.from.name)),
     l.from.stopCode && h('small', {}, `תחנה ${l.from.stopCode}`),
     l.from.track && h('small', {}, `רציף ${l.from.track}`),
@@ -276,7 +272,8 @@ function stopsView() {
   view.append(h('h1', { tabIndex: -1, className: 'hidden' }, 'תחנות סביבי'), mapEl, note, center);
   const map = createMap(mapEl);
   const returned = show(map, ISRAEL_CENTER);
-  const me = startAtMe(map, { returned, onFail: () => { note.textContent = NO_LOCATION; } });
+  let dot;
+  const me = startAtMe(map, { returned, onFound: (here, move) => { dot?.remove(); dot = addMe(map, here); if (move) show(map, [here]); }, onFail: () => { note.textContent = NO_LOCATION; } });
   leave = me.stop;
 }
 
