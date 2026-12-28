@@ -4,10 +4,6 @@ import { stopsIn } from './api.js';
 import { streetMap } from './street-map.js';
 
 const INK = '#1c1d1a', SIGN = '#ffcb05';
-const esri = name => `https://services.arcgisonline.com/ArcGIS/rest/services/${name}/MapServer/tile/{z}/{y}/{x}`;
-const SATELLITE = ['World_Imagery', 'Reference/World_Transportation', 'Reference/World_Boundaries_and_Places'].map(esri); // in order, so the names lie over the imagery
-const tiles = urls => Leaflet.layerGroup(urls.map(url => Leaflet.tileLayer(url, { maxZoom: 19 })));
-let base = 'מפה'; // kept while moving between screens
 let left = null; // where the map stood when a stop was opened from it, to return there
 
 /** Draws the stops in view once the map is close enough. Tapping one opens its departures. */
@@ -30,18 +26,15 @@ function showStops(map) {
   map.on('unload', () => { clearTimeout(timer); request?.abort(); });
 }
 
-/** Map with a satellite / street switch. Controls sit at the top because a panel may cover the bottom. */
+/** Map with the stops on it. The info button sits at the top because a panel may cover the bottom. */
 export function createMap(el) {
   el.dir = 'ltr';
   const map = Leaflet.map(el, { zoomControl: false, attributionControl: false, maxZoom: 19, renderer: Leaflet.canvas({ tolerance: 10 }) });
   const info = Leaflet.control({ position: 'topleft' });
   info.onAdd = () => Object.assign(document.createElement('a'), { className: 'info', href: '#about', textContent: 'i', ariaLabel: 'מקורות הנתונים והמפות' });
   info.addTo(map);
-  const street = Leaflet.layerGroup(), layers = { 'מפה': street, 'לוויין': tiles(SATELLITE) };
-  streetMap().then(drawn => street.addLayer(drawn ?? tiles(['https://tile.openstreetmap.org/{z}/{x}/{y}.png'])));
-  layers[base].addTo(map);
-  Leaflet.control.layers(layers, null, { collapsed: false, position: 'topright' }).addTo(map);
-  map.on('baselayerchange', e => { base = e.name; });
+  const street = Leaflet.layerGroup().addTo(map);
+  streetMap().then(drawn => street.addLayer(drawn ?? Leaflet.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 })));
   showStops(map);
   return map;
 }

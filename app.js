@@ -195,7 +195,6 @@ function aboutView() {
     link('עיצוב המפה: OpenFreeMap', 'https://openfreemap.org/'),
     link('נתוני המפה: © OpenMapTiles', 'https://www.openmaptiles.org/'),
     link('מיקומי אוטובוסים: תחבורה ציבורית פתוחה', 'https://open-bus-map-search.hasadna.org.il/'),
-    link('תצלומי לוויין: Esri, Vantor, Earthstar Geographics, HERE, Garmin, GIS User Community', 'https://www.esri.com/'),
     link('קוד ויצירת קשר', 'https://github.com/shahaf135/bus-app')));
 }
 

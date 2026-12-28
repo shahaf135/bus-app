@@ -122,12 +122,6 @@ details li { padding: 4px 0; color: var(--muted) }
 .leaflet-container .info { display: grid; place-items: center; width: 32px; height: 32px; font-weight: 600; color: #1c1d1a; background: #fff; border-radius: 50%; text-decoration: none; box-shadow: 0 1px 4px rgb(0 0 0 / .3); position: relative }
 .info::after { content: ""; position: absolute; inset: -6px }
 .about a { display: flex; align-items: center; min-height: 44px }
-.leaflet-container .leaflet-control-layers { color-scheme: light; padding: 0 12px; color: #1c1d1a; border: 0; border-radius: 8px; box-shadow: 0 1px 4px rgb(0 0 0 / .3) }
-.leaflet-control-layers-base { display: flex; gap: 12px }
-.leaflet-control-layers-base label { display: flex; align-items: center; min-height: 44px; font-size: 14px }
-.leaflet-control-layers-base label > span { display: flex; align-items: center; gap: 4px }
-.leaflet-control-layers-base input { width: 16px; height: 16px; margin: 0; accent-color: #1c1d1a }
-.leaflet-control-layers-separator { display: none }
 
 /* Stops: nothing but the map */
 .hidden { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; white-space: nowrap }
