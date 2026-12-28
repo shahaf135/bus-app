@@ -4,4 +4,7 @@
     npm start   # http://localhost:8000
     npm test
 
-הנתונים מ-[Transitous](https://transitous.org/api/). תנאי השימוש: קוד פתוח, ללא שימוש מסחרי, קישור גלוי למקורות ופרטי קשר באתר.
+מיקומי האוטובוסים מ-[Open Bus Stride](https://open-bus-stride-api.hasadna.org.il), באיחור של 13 עד 20 דקות, ומהם מחושבת הערכת האיחור.
+תצלומי הלוויין מ-Esri World Imagery, ללא שימוש מסחרי.
+
+לוחות הזמנים והמסלולים מ-[Transitous](https://transitous.org/api/). תנאי השימוש: קוד פתוח, ללא שימוש מסחרי, קישור גלוי למקורות ופרטי קשר באתר.

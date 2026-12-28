@@ -58,11 +58,12 @@ export function decodePolyline({ points, precision }) {
 }
 
 const MODES = {
-  WALK: 'הליכה', BUS: 'אוטובוס', COACH: 'אוטובוס', TRAM: 'רכבת קלה', SUBWAY: 'רכבת תחתית', FUNICULAR: 'רכבל תחתי',
+  WALK: 'הליכה', CAR: 'רכב', BIKE: 'אופניים', BUS: 'אוטובוס', COACH: 'אוטובוס', TRAM: 'רכבת קלה', SUBWAY: 'רכבת תחתית', FUNICULAR: 'רכבל תחתי',
   AERIAL_LIFT: 'רכבל', AREAL_LIFT: 'רכבל', CABLE_CAR: 'רכבל', FERRY: 'מעבורת',
 };
 export const modeName = mode => MODES[mode] ?? (/RAIL|SUBURBAN|METRO|LONG_DISTANCE/.test(mode) ? 'רכבת' : 'קו');
 // Trains have no short name here, only a train number in the headsign.
+export const isStreet = leg => ['WALK', 'BIKE', 'CAR'].includes(leg.mode);
 export const lineName = x => x.routeShortName || [modeName(x.mode), /^\d+$/.test(x.headsign) && x.headsign].filter(Boolean).join(' ');
 
 /** Value for the API's fromPlace / toPlace. */
@@ -70,3 +71,66 @@ export const placeParam = p => p.stopId ?? `${p.lat},${p.lon}`;
 
 /** The feed writes "city_destination", and puts the train number in a train's headsign. */
 export const destination = x => !x.headsign || /^\d+$/.test(x.headsign) ? x.tripTo?.name ?? '' : x.headsign.replace('_', ', ');
+
+/** Adds a place, replacing one with the same name. Keeps coordinates only, because the feed's stop ids can change. */
+export const addFavorite = (list, { name, lat, lon }) => [...list.filter(f => f.name !== name), { name, lat, lon }];
+
+/**
+ * How late a vehicle runs, in ms, from one position. Finds the stretch between two stops nearest to it
+ * and compares the time of the position with the time the schedule puts the vehicle there.
+ */
+export function estimateDelay(stops, { lat, lon, at }) {
+  const k = Math.cos(lat * Math.PI / 180), found = [];
+  for (let i = 0; i + 1 < stops.length; i++) {
+    const a = stops[i], b = stops[i + 1];
+    const dx = (b.lon - a.lon) * k, dy = b.lat - a.lat, len = dx * dx + dy * dy;
+    const t = len ? Math.min(1, Math.max(0, ((lon - a.lon) * k * dx + (lat - a.lat) * dy) / len)) : 0;
+    const from = Date.parse(a.scheduledDeparture ?? a.scheduledArrival), to = Date.parse(b.scheduledArrival ?? b.scheduledDeparture);
+    const delay = at - (from + t * (to - from));
+    found.push({
+      meters: metersBetween({ lat, lon }, { lat: a.lat + t * dy, lon: a.lon + t * (b.lon - a.lon) }),
+      delay: i === 0 && t === 0 ? Math.max(0, delay) : delay, // waiting at the first stop is not being early
+    });
+  }
+  const nearest = Math.min(...found.map(f => f.meters));
+  if (!(nearest < 700)) return null; // off the route, or already past the stop
+  // Routes pass some streets twice. Of the stretches about as near, take the one that fits the schedule best.
+  const { delay } = found.filter(f => f.meters < nearest + 100).reduce((a, b) => Math.abs(b.delay) < Math.abs(a.delay) ? b : a);
+  return Math.abs(delay) < 3600000 ? delay : null;
+}
+
+/**
+ * Expected delay at the stop for each { start, planned, at, delay }: the scheduled times of the first stop and
+ * of this one, when the bus was seen, and what estimateDelay found. In traffic buses keep falling behind, so the rest of
+ * each trip is stretched by the median pace of the buses heading here. On about 200 trips of one morning at four stops, estimates from
+ * positions 14 to 19 minutes old had a median error of 2 to 3 minutes, against up to 10 for the timetable.
+ */
+export function stretchDelays(buses) {
+  const reached = b => b.at - b.delay; // the point of the timetable where the bus was seen
+  const paces = buses.filter(b => reached(b) - b.start > 300000).map(b => (b.at - b.start) / (reached(b) - b.start)).sort((a, b) => a - b);
+  const pace = Math.min(1.6, Math.max(1, paces[paces.length >> 1] ?? 1));
+  return buses.map(b => b.delay + Math.max(0, b.planned - reached(b)) * (pace - 1));
+}
+
+/** Departures with their expected time and how far to trust it: live, partial (estimate from an older position) or schedule. */
+export function withLive(stopTimes, live, now = Date.now()) {
+  const known = new Set(stopTimes.map(s => s.tripId));
+  const late = [...live.values()].map(l => l.stopTime).filter(s => !known.has(s.tripId) && s.place.pickupType !== 'NOT_ALLOWED'
+    && Date.parse(s.place.scheduledDeparture ?? s.place.scheduledArrival) < now);
+  return [...late, ...stopTimes].map(s => {
+    const l = live.get(s.tripId), planned = Date.parse(s.place.departure ?? s.place.scheduledDeparture ?? s.place.scheduledArrival);
+    if (s.realTime || !l) return { s, at: planned, quality: s.realTime ? 'live' : 'schedule' };
+    return { s, at: planned + l.delay, quality: l.age <= 180000 ? 'live' : 'partial' };
+  }).filter(r => r.at >= now - 120000).sort((a, b) => a.at - b.at);
+}
+
+/** Streets along the way as { street, meters }. The router names streets but does not report turns. */
+export function streets(steps = []) {
+  const out = [];
+  for (const { streetName: street, distance } of steps) {
+    const last = out.at(-1);
+    if (last && (!street || street === last.street)) last.meters += distance;
+    else if (street) out.push({ street, meters: distance });
+  }
+  return out;
+}

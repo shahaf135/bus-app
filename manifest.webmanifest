@@ -1,2 +1,2 @@
 { "name": "קו הבא", "short_name": "קו הבא", "lang": "he", "dir": "rtl", "start_url": "./", "display": "standalone",
-  "background_color": "#f4f4f1", "theme_color": "#f4f4f1", "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png" }] }
+  "background_color": "#f4f4f1", "theme_color": "#f4f4f1", "icons": [{ "src": "icon-bus.png", "sizes": "512x512", "type": "image/png" }] }
