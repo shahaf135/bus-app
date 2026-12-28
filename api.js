@@ -13,8 +13,8 @@ async function get(url, params, signal) {
 }
 const transit = (path, params, signal) => get(TRANSITOUS + path, { language: 'he', ...params }, signal);
 
-export async function search(text, { stopsOnly, signal }) {
-  const found = await transit('v1/geocode', { text, place: '31.9,34.85', placeBias: 5, numResults: 20, ...(stopsOnly && { type: 'STOP' }) }, signal);
+export async function search(text, { signal }) {
+  const found = await transit('v1/geocode', { text, place: '31.9,34.85', placeBias: 5, numResults: 20 }, signal);
   return found.filter(inIsrael).slice(0, 8).map(m => ({
     name: m.name, lat: m.lat, lon: m.lon,
     area: m.areas?.find(a => a.default)?.name ?? '',

@@ -1,6 +1,6 @@
 import * as api from './api.js';
 import { createMap, addDot, show, drawRoute, HERE, DEST } from './map.js';
-import { time, toLocalInput, fromLocalInput, dayLabel, duration, untilText, distance, modeName, lineName, metersBetween, destination, addFavorite, isStreet, streets, withLive } from './lib.js';
+import { time, toLocalInput, fromLocalInput, dayLabel, duration, untilText, distance, modeName, lineName, destination, addFavorite, isStreet, streets, withLive } from './lib.js';
 
 const view = document.getElementById('view');
 const trip = { from: null, to: null, by: 'all', when: 'now', at: '', results: null };
@@ -26,11 +26,13 @@ const failed = retry => message(navigator.onLine ? 'שירות הנתונים ל
 const back = href => h('a', { className: 'back', href, onclick: e => { if (history.length > 1) { e.preventDefault(); history.back(); } } },
   chevron(), 'חזרה');
 
-function chevron() {
+function icon(paths) {
   const t = document.createElement('template');
-  t.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>';
+  t.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`;
   return t.content.firstChild;
 }
+const chevron = () => icon('<path d="m9 5 7 7-7 7"/>');
+const crosshair = () => icon('<circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>');
 
 function locate() {
   return new Promise((resolve, reject) => {
@@ -40,15 +42,41 @@ function locate() {
       reject, { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
   });
 }
-const NO_LOCATION = 'לא התקבל מיקום. אפשר לאשר גישה למיקום בהגדרות הדפדפן, או לחפש לפי שם';
+const NO_LOCATION = 'לא התקבל מיקום. אפשר לאשר גישה למיקום בהגדרות הדפדפן, או לבחור מקום ידנית';
+const ISRAEL_CENTER = [{ lat: 32.12, lon: 34.75 }, { lat: 32.02, lon: 34.85 }]; // shown until the location arrives
+
+/**
+ * Asks for the location when a map opens and when the app is reopened, and starts the map there.
+ * busy says the map is showing something else, covered how much of its bottom is hidden.
+ */
+function startAtMe(map, { returned, onFail, busy = () => false, covered = () => 0 }) {
+  let dot, gone = false;
+  const find = move => {
+    if (document.hidden || busy()) return;
+    locate().then(here => {
+      if (gone || busy()) return;
+      dot?.remove();
+      dot = addDot(map, here, here.name, HERE);
+      if (move) show(map, [here], covered());
+    }, () => { if (!gone && !busy()) onFail(); });
+  };
+  const reopened = () => find(true);
+  document.addEventListener('visibilitychange', reopened);
+  find(!returned);
+  return {
+    find: reopened,
+    hide: () => dot?.remove(),
+    stop: () => { gone = true; document.removeEventListener('visibilitychange', reopened); map.remove(); },
+  };
+}
 
 /** Search field with suggestions. onPick gets a place, or null once the text no longer matches the pick. */
-function placeField({ label, value, stopsOnly, withLocation, extra, onPick }) {
+function placeField({ label, value, withLocation, extra, onPick }) {
   const list = h('ul', { className: 'suggestions', hidden: true });
   const note = h('p', { className: 'note', role: 'status' });
   const input = h('input', {
     id: `f-${label}`, type: 'text', autocomplete: 'off', enterKeyHint: 'search', value: value?.name ?? '',
-    placeholder: stopsOnly ? 'שם תחנה או עיר' : 'כתובת, מקום או תחנה',
+    placeholder: 'כתובת, מקום או תחנה',
   });
   let timer, request;
   const close = () => { clearTimeout(timer); request?.abort(); list.hidden = true; list.replaceChildren(); };
@@ -59,7 +87,7 @@ function placeField({ label, value, stopsOnly, withLocation, extra, onPick }) {
     if (text.length < 2) return;
     const mine = request = new AbortController();
     try {
-      const found = await api.search(text, { stopsOnly, signal: mine.signal });
+      const found = await api.search(text, { signal: mine.signal });
       if (mine.signal.aborted) return;
       note.textContent = found.length ? '' : 'לא נמצאו תוצאות';
       list.replaceChildren(...found.map(p => h('li', {}, h('button', { type: 'button', onclick: () => pick(p) },
@@ -142,37 +170,26 @@ function planView() {
   view.append(mapEl, form);
 
   const map = createMap(mapEl);
-  let dots = [];
+  let dots = [], me;
   // The panel covers the lower part of the map, so keep the places above it.
   const covered = () => mapEl.offsetHeight - Math.max(form.offsetTop, 160);
   function showPlaces() {
     dots.forEach(d => d.remove());
+    if (trip.from || trip.to) me?.hide();
     const places = [trip.from, trip.to].filter(Boolean);
     dots = places.map(p => addDot(map, p, p.name, p === trip.to ? DEST : HERE));
     if (places.length) show(map, places, covered());
   }
-  const returned = show(map, [{ lat: 32.12, lon: 34.75 }, { lat: 32.02, lon: 34.85 }], covered());
+  const returned = show(map, ISRAEL_CENTER, covered());
   picked();
-  // Opening the app, or coming back to it, asks for the location, so the map starts where the person is.
-  const findMe = move => {
-    if (document.hidden || trip.from || trip.to) return;
-    locate().then(here => {
-      if (!mapEl.isConnected || trip.from || trip.to) return;
-      dots.forEach(d => d.remove());
-      dots = [addDot(map, here, here.name, HERE)];
-      if (move) show(map, [here], covered());
-    }, () => { if (mapEl.isConnected && !trip.from) error.textContent = NO_LOCATION; });
-  };
-  const reopened = () => findMe(true);
-  document.addEventListener('visibilitychange', reopened);
-  leave = () => { document.removeEventListener('visibilitychange', reopened); map.remove(); };
-  findMe(!returned);
+  me = startAtMe(map, { returned, covered, busy: () => trip.from || trip.to, onFail: () => { error.textContent = NO_LOCATION; } });
+  leave = me.stop;
 }
 
 // The licences of the data and the maps require these credits. They open from the info button on every map.
 function aboutView() {
   const link = (text, href) => h('li', {}, h('a', { href, target: '_blank', rel: 'noopener' }, text));
-  view.append(back('#plan'), h('h1', { tabIndex: -1 }, 'מקורות ויצירת קשר'), h('ul', { className: 'about' },
+  view.append(back('#stops'), h('h1', { tabIndex: -1 }, 'מקורות ויצירת קשר'), h('ul', { className: 'about' },
     link('נתוני נסיעה: Transitous', 'https://transitous.org/sources/'),
     link('מפות וכתובות: © OpenStreetMap', 'https://www.openstreetmap.org/copyright'),
     link('מיקומי אוטובוסים: תחבורה ציבורית פתוחה', 'https://open-bus-map-search.hasadna.org.il/'),
@@ -252,44 +269,14 @@ function legItem(l) {
     h('p', {}, 'ירידה ב-', h('bdi', {}, time(l.endTime)), ' בתחנת ', h('strong', {}, h('bdi', {}, l.to.name)))));
 }
 
-const openStop = s => { location.hash = `#stop/${encodeURIComponent(s.stopId)}`; };
-
-let nearHere = null; // the last "near me" position, so returning from a stop shows the list again
-
 function stopsView() {
-  const results = h('div', {});
-  let map;
-  leave = () => map?.remove();
-  async function nearby(known) {
-    map?.remove(); map = null;
-    results.replaceChildren(message('מאתר מיקום'));
-    let here = known;
-    try { here ??= await locate(); } catch { return results.replaceChildren(message(NO_LOCATION)); }
-    if (!results.isConnected) return;
-    nearHere = here;
-    const mapEl = h('div', { className: 'map', role: 'group', ariaLabel: 'מפת התחנות' }), list = h('div', {}, message('טוען תחנות'));
-    results.replaceChildren(mapEl, list);
-    map = createMap(mapEl);
-    addDot(map, here, here.name, HERE);
-    show(map, [here]);
-    try {
-      const stops = await nearbyStops(here);
-      list.replaceChildren(stops.length ? h('ul', { className: 'rows' }, stops.map(s => h('li', {},
-        h('a', { href: `#stop/${encodeURIComponent(s.stopId)}` },
-          h('span', {}, h('bdi', {}, s.name), h('small', {}, s.stopCode ? `תחנה ${s.stopCode}` : modeName(s.modes?.[0]))),
-          h('span', { className: 'num' }, distance(s.meters)))))) : message('אין תחנות במרחק הליכה קצר'));
-    } catch { list.replaceChildren(failed(() => nearby(here))); }
-  }
-  view.append(h('h1', { tabIndex: -1 }, 'מתי מגיע האוטובוס'),
-    h('div', { className: 'panel' }, placeField({ label: 'תחנה', stopsOnly: true, onPick: s => s && openStop(s) }),
-      h('button', { type: 'button', className: 'primary', onclick: () => nearby() }, 'תחנות לידי')), results);
-  if (nearHere) nearby(nearHere);
-}
-
-async function nearbyStops(here) {
-  const dLat = 0.006, dLon = 0.007; // about 650 m each way
-  const stops = await api.stopsIn({ north: here.lat + dLat, south: here.lat - dLat, east: here.lon + dLon, west: here.lon - dLon });
-  return stops.map(s => ({ ...s, meters: metersBetween(here, s) })).sort((a, b) => a.meters - b.meters).slice(0, 15);
+  const mapEl = h('div', { className: 'backdrop' }), note = h('p', { className: 'toast', role: 'alert' });
+  const center = h('button', { type: 'button', className: 'locate', ariaLabel: 'חזרה למיקום שלי', onclick: () => { note.textContent = ''; me.find(); } }, crosshair());
+  view.append(h('h1', { tabIndex: -1, className: 'hidden' }, 'תחנות סביבי'), mapEl, note, center);
+  const map = createMap(mapEl);
+  const returned = show(map, ISRAEL_CENTER);
+  const me = startAtMe(map, { returned, onFail: () => { note.textContent = NO_LOCATION; } });
+  leave = me.stop;
 }
 
 function stopView(stopId) {
@@ -345,9 +332,9 @@ function render() {
   leave(); leave = () => {};
   view.replaceChildren();
   view.className = '';
-  const [name, arg] = (location.hash.slice(1) || 'plan').split('/');
+  const [name, arg] = (location.hash.slice(1) || 'stops').split('/');
   const isStops = name === 'stops' || name === 'stop';
-  document.querySelectorAll('#tabs a').forEach((a, i) => { if (i === +isStops) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  document.querySelectorAll('#tabs a').forEach((a, i) => { if (isStops === (i === 0)) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   if (name === 'results') resultsView();
   else if (name === 'trip') tripView(+arg);
   else if (name === 'stops') stopsView();

@@ -17,7 +17,7 @@ p { margin: 0 }
 strong, b { font-weight: 600 }
 small { display: block; font-size: 14px; color: var(--muted) }
 a { color: inherit }
-:is(#tabs, .back) svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round }
+:is(#tabs, .back, .locate) svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round }
 button, input, select { font: inherit; color: inherit }
 button, a, summary { touch-action: manipulation }
 h1:focus-visible { outline: 0 }
@@ -80,8 +80,7 @@ details li { padding: 4px 0; color: var(--muted) }
 
 .rows { margin-top: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; overflow: hidden }
 .rows li + li { border-top: 1px solid var(--line) }
-.rows li:not(:has(> a)), .rows a { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 16px; text-decoration: none }
-.rows a:focus-visible { outline-offset: -3px }
+.rows li { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 16px; text-decoration: none }
 .rows .num { margin-inline-start: auto; text-align: end; font-weight: 600; white-space: nowrap }
 .rows .num > * { display: flex; justify-content: flex-end; font-weight: 400 }
 .rows .plate { flex: none }
@@ -123,3 +122,9 @@ details li { padding: 4px 0; color: var(--muted) }
 .leaflet-control-layers-base label > span { display: flex; align-items: center; gap: 4px }
 .leaflet-control-layers-base input { width: 16px; height: 16px; margin: 0; accent-color: #1c1d1a }
 .leaflet-control-layers-separator { display: none }
+
+/* Stops: nothing but the map */
+.hidden { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; white-space: nowrap }
+.locate { position: fixed; inset-inline-start: 16px; bottom: calc(80px + env(safe-area-inset-bottom)); display: grid; place-items: center; width: 52px; height: 52px; padding: 0; color: #1c1d1a; background: #fff; border: 0; border-radius: 50%; box-shadow: 0 1px 4px rgb(0 0 0 / .3) }
+.toast { position: fixed; inset-inline: 84px 16px; bottom: calc(80px + env(safe-area-inset-bottom)); padding: 12px 16px; background: var(--surface); border-radius: 8px }
+.toast:empty { display: none }
