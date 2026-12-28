@@ -1,5 +1,5 @@
 import * as api from './api.js';
-import { createMap, addDot, show, drawRoute, HERE, DEST } from './map.js';
+import { createMap, addDot, show, addMe, askForCompass, drawRoute, HERE, DEST } from './map.js';
 import { time, toLocalInput, fromLocalInput, dayLabel, duration, untilText, distance, modeName, lineName, destination, addFavorite, isStreet, streets, withLive } from './lib.js';
 
 const view = document.getElementById('view');
@@ -32,7 +32,7 @@ function icon(paths) {
   return t.content.firstChild;
 }
 const chevron = () => icon('<path d="m9 5 7 7-7 7"/>');
-const crosshair = () => icon('<circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>');
+const crosshair = () => icon('<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>');
 
 function locate() {
   return new Promise((resolve, reject) => {
@@ -56,7 +56,7 @@ function startAtMe(map, { returned, onFail, busy = () => false, covered = () => 
     locate().then(here => {
       if (gone || busy()) return;
       dot?.remove();
-      dot = addDot(map, here, here.name, HERE);
+      dot = addMe(map, here);
       if (move) show(map, [here], covered());
     }, () => { if (!gone && !busy()) onFail(); });
   };
@@ -192,6 +192,8 @@ function aboutView() {
   view.append(back('#stops'), h('h1', { tabIndex: -1 }, 'מקורות ויצירת קשר'), h('ul', { className: 'about' },
     link('נתוני נסיעה: Transitous', 'https://transitous.org/sources/'),
     link('מפות וכתובות: © OpenStreetMap', 'https://www.openstreetmap.org/copyright'),
+    link('עיצוב המפה: OpenFreeMap', 'https://openfreemap.org/'),
+    link('נתוני המפה: © OpenMapTiles', 'https://www.openmaptiles.org/'),
     link('מיקומי אוטובוסים: תחבורה ציבורית פתוחה', 'https://open-bus-map-search.hasadna.org.il/'),
     link('תצלומי לוויין: Esri, Vantor, Earthstar Geographics, HERE, Garmin, GIS User Community', 'https://www.esri.com/'),
     link('קוד ויצירת קשר', 'https://github.com/shahaf135/bus-app')));
@@ -271,7 +273,7 @@ function legItem(l) {
 
 function stopsView() {
   const mapEl = h('div', { className: 'backdrop' }), note = h('p', { className: 'toast', role: 'alert' });
-  const center = h('button', { type: 'button', className: 'locate', ariaLabel: 'חזרה למיקום שלי', onclick: () => { note.textContent = ''; me.find(); } }, crosshair());
+  const center = h('button', { type: 'button', className: 'locate', ariaLabel: 'חזרה למיקום שלי', onclick: () => { note.textContent = ''; askForCompass(); me.find(); } }, crosshair());
   view.append(h('h1', { tabIndex: -1, className: 'hidden' }, 'תחנות סביבי'), mapEl, note, center);
   const map = createMap(mapEl);
   const returned = show(map, ISRAEL_CENTER);

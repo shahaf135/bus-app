@@ -1,14 +1,13 @@
 import * as Leaflet from './vendor/leaflet.js';
 import { decodePolyline, isStreet } from './lib.js';
 import { stopsIn } from './api.js';
+import { streetMap } from './street-map.js';
 
 const INK = '#1c1d1a', SIGN = '#ffcb05';
 const esri = name => `https://services.arcgisonline.com/ArcGIS/rest/services/${name}/MapServer/tile/{z}/{y}/{x}`;
-const BASES = { // drawn in order, so the names lie over the imagery
-  'לוויין': ['World_Imagery', 'Reference/World_Transportation', 'Reference/World_Boundaries_and_Places'].map(esri),
-  'מפה': ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
-};
-let base = 'לוויין'; // kept while moving between screens
+const SATELLITE = ['World_Imagery', 'Reference/World_Transportation', 'Reference/World_Boundaries_and_Places'].map(esri); // in order, so the names lie over the imagery
+const tiles = urls => Leaflet.layerGroup(urls.map(url => Leaflet.tileLayer(url, { maxZoom: 19 })));
+let base = 'מפה'; // kept while moving between screens
 let left = null; // where the map stood when a stop was opened from it, to return there
 
 /** Draws the stops in view once the map is close enough. Tapping one opens its departures. */
@@ -34,11 +33,12 @@ function showStops(map) {
 /** Map with a satellite / street switch. Controls sit at the top because a panel may cover the bottom. */
 export function createMap(el) {
   el.dir = 'ltr';
-  const map = Leaflet.map(el, { zoomControl: false, attributionControl: false, renderer: Leaflet.canvas({ tolerance: 10 }) });
+  const map = Leaflet.map(el, { zoomControl: false, attributionControl: false, maxZoom: 19, renderer: Leaflet.canvas({ tolerance: 10 }) });
   const info = Leaflet.control({ position: 'topleft' });
   info.onAdd = () => Object.assign(document.createElement('a'), { className: 'info', href: '#about', textContent: 'i', ariaLabel: 'מקורות הנתונים והמפות' });
   info.addTo(map);
-  const layers = Object.fromEntries(Object.entries(BASES).map(([name, urls]) => [name, Leaflet.layerGroup(urls.map(url => Leaflet.tileLayer(url, { maxZoom: 19 })))]));
+  const street = Leaflet.layerGroup(), layers = { 'מפה': street, 'לוויין': tiles(SATELLITE) };
+  streetMap().then(drawn => street.addLayer(drawn ?? tiles(['https://tile.openstreetmap.org/{z}/{x}/{y}.png'])));
   layers[base].addTo(map);
   Leaflet.control.layers(layers, null, { collapsed: false, position: 'topright' }).addTo(map);
   map.on('baselayerchange', e => { base = e.name; });
@@ -49,10 +49,26 @@ export function createMap(el) {
 export const addDot = (map, p, name, options) => Leaflet.circleMarker([p.lat, p.lon],
   { radius: 8, color: INK, weight: 3, fillColor: '#fff', fillOpacity: 1, ...options }).bindTooltip(Object.assign(document.createElement('span'), { textContent: name, dir: 'auto' })).addTo(map);
 
-export const HERE = { fillColor: '#1a73e8', color: '#fff' };
+export const HERE = { fillColor: '#5b16f0', color: '#fff' };
+/** The person's own place, with a cone towards where the phone points once the compass reports it. */
+export const addMe = (map, p) => Leaflet.marker([p.lat, p.lon], { icon: Leaflet.divIcon({ className: 'me', html: '<i></i>', iconSize: [22, 22] }), alt: p.name, title: p.name, interactive: false, zIndexOffset: 1000 }).addTo(map);
+
+const turned = e => {
+  const north = e.webkitCompassHeading ?? (e.absolute && e.alpha != null ? 360 - e.alpha : null);
+  if (north == null) return;
+  document.documentElement.style.setProperty('--heading', `${north + (screen.orientation?.angle ?? 0)}deg`);
+  document.documentElement.classList.add('has-heading');
+};
+const COMPASS = 'ondeviceorientationabsolute' in window ? 'deviceorientationabsolute' : 'deviceorientation';
+addEventListener(COMPASS, turned);
+/** An iPhone gives the compass only after asking, and lets a page ask only during a tap. */
+export function askForCompass() {
+  globalThis.DeviceOrientationEvent?.requestPermission?.().then(() => { removeEventListener(COMPASS, turned); addEventListener(COMPASS, turned); }, () => {});
+}
+
 export const DEST = { fillColor: '#d93025', color: '#fff', radius: 10 };
-// The signs stand on their stop: the foot of the pole marks the place.
-const sign = name => Leaflet.icon({ iconUrl: `stop-${name}.svg`, iconSize: [27, 36], iconAnchor: [13, 35] });
+// The flags stand on their stop: the foot of the pole marks the place.
+const sign = name => Leaflet.icon({ iconUrl: `stop-${name}.svg`, iconSize: [30, 40], iconAnchor: [5, 39] });
 const BUS = sign('bus'), RAIL = sign('rail');
 const stopIcon = s => s.modes?.length && !s.modes.some(m => m === 'BUS' || m === 'COACH') ? RAIL : BUS;
 
