@@ -143,7 +143,6 @@ function planView() {
 
   const map = createMap(mapEl);
   let dots = [];
-  leave = () => map.remove();
   // The panel covers the lower part of the map, so keep the places above it.
   const covered = () => mapEl.offsetHeight - Math.max(form.offsetTop, 160);
   function showPlaces() {
@@ -152,16 +151,22 @@ function planView() {
     dots = places.map(p => addDot(map, p, p.name, p === trip.to ? DEST : HERE));
     if (places.length) show(map, places, covered());
   }
-  show(map, [{ lat: 32.12, lon: 34.75 }, { lat: 32.02, lon: 34.85 }], covered());
+  const returned = show(map, [{ lat: 32.12, lon: 34.75 }, { lat: 32.02, lon: 34.85 }], covered());
   picked();
-  // Centre on the person only if they already allowed it, so opening the app never asks.
-  if (!trip.from && !trip.to) navigator.permissions?.query({ name: 'geolocation' }).then(async p => {
-    if (p.state !== 'granted') return;
-    const here = await locate();
-    if (!mapEl.isConnected || trip.from || trip.to) return;
-    dots.push(addDot(map, here, here.name, HERE));
-    show(map, [here], covered());
-  }).catch(() => {});
+  // Opening the app, or coming back to it, asks for the location, so the map starts where the person is.
+  const findMe = move => {
+    if (document.hidden || trip.from || trip.to) return;
+    locate().then(here => {
+      if (!mapEl.isConnected || trip.from || trip.to) return;
+      dots.forEach(d => d.remove());
+      dots = [addDot(map, here, here.name, HERE)];
+      if (move) show(map, [here], covered());
+    }, () => { if (mapEl.isConnected && !trip.from) error.textContent = NO_LOCATION; });
+  };
+  const reopened = () => findMe(true);
+  document.addEventListener('visibilitychange', reopened);
+  leave = () => { document.removeEventListener('visibilitychange', reopened); map.remove(); };
+  findMe(!returned);
 }
 
 // The licences of the data and the maps require these credits. They open from the info button on every map.

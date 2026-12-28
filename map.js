@@ -64,8 +64,9 @@ function restored(map) {
   return true;
 }
 
+/** Fits the places above whatever covers the bottom. Returns true if it went back to an earlier view instead. */
 export function show(map, places, bottom = 0) {
-  if (restored(map)) return;
+  if (restored(map)) return true;
   map.fitBounds(places.map(p => [p.lat, p.lon]), { maxZoom: 16, paddingTopLeft: [32, 72], paddingBottomRight: [32, bottom + 32], animate: false });
 }
 
