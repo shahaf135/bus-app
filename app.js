@@ -306,7 +306,7 @@ function nearbyStops(here, onStop) {
 
 /** Lets a sheet be pulled up and down. The handle also opens and closes it with a tap or the keyboard. */
 function slide(sheet, handle, content, onOpen) {
-  let from = null, dragged = false;
+  let from = null, dragged = false, tapped = -Infinity;
   const isOpen = () => sheet.classList.contains('open');
   const set = open => {
     const changed = open !== isOpen();
@@ -330,13 +330,16 @@ function slide(sheet, handle, content, onOpen) {
       sheet.classList.remove('dragging');
       sheet.style.transform = '';
       if (Math.abs(by) > 40) set(by < 0);
+    } else if (from && e.type === 'pointerup' && handle.contains(e.target)) { // a tap right after a pull may never become a click
+      tapped = e.timeStamp;
+      set(!isOpen());
     }
     from = null;
   };
   sheet.addEventListener('pointerup', end);
   sheet.addEventListener('pointercancel', end);
   sheet.addEventListener('click', e => { if (dragged) { e.stopPropagation(); e.preventDefault(); } }, true); // the end of a pull is not a tap
-  handle.addEventListener('click', () => set(!isOpen()));
+  handle.addEventListener('click', e => { if (e.timeStamp - tapped > 500) set(!isOpen()); });
   content.addEventListener('focusin', e => { if (e.target.matches(':focus-visible')) set(true); });
   return { set, isOpen };
 }
