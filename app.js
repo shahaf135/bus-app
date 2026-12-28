@@ -171,7 +171,7 @@ function aboutView() {
     link('נתוני נסיעה: Transitous', 'https://transitous.org/sources/'),
     link('מפות וכתובות: © OpenStreetMap', 'https://www.openstreetmap.org/copyright'),
     link('מיקומי אוטובוסים: תחבורה ציבורית פתוחה', 'https://open-bus-map-search.hasadna.org.il/'),
-    link('תצלומי לוויין: Esri, Vantor, Earthstar Geographics, GIS User Community', 'https://www.esri.com/'),
+    link('תצלומי לוויין: Esri, Vantor, Earthstar Geographics, HERE, Garmin, GIS User Community', 'https://www.esri.com/'),
     link('קוד ויצירת קשר', 'https://github.com/shahaf135/bus-app')));
 }
 

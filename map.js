@@ -3,9 +3,10 @@ import { decodePolyline, isStreet } from './lib.js';
 import { stopsIn } from './api.js';
 
 const INK = '#1c1d1a', SIGN = '#ffcb05';
-const BASES = {
-  'לוויין': 'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-  'מפה': 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+const esri = name => `https://services.arcgisonline.com/ArcGIS/rest/services/${name}/MapServer/tile/{z}/{y}/{x}`;
+const BASES = { // drawn in order, so the names lie over the imagery
+  'לוויין': ['World_Imagery', 'Reference/World_Transportation', 'Reference/World_Boundaries_and_Places'].map(esri),
+  'מפה': ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
 };
 let base = 'לוויין'; // kept while moving between screens
 let left = null; // where the map stood when a stop was opened from it, to return there
@@ -37,7 +38,7 @@ export function createMap(el) {
   const info = Leaflet.control({ position: 'topleft' });
   info.onAdd = () => Object.assign(document.createElement('a'), { className: 'info', href: '#about', textContent: 'i', ariaLabel: 'מקורות הנתונים והמפות' });
   info.addTo(map);
-  const layers = Object.fromEntries(Object.entries(BASES).map(([name, url]) => [name, Leaflet.tileLayer(url, { maxZoom: 19 })]));
+  const layers = Object.fromEntries(Object.entries(BASES).map(([name, urls]) => [name, Leaflet.layerGroup(urls.map(url => Leaflet.tileLayer(url, { maxZoom: 19 })))]));
   layers[base].addTo(map);
   Leaflet.control.layers(layers, null, { collapsed: false, position: 'topright' }).addTo(map);
   map.on('baselayerchange', e => { base = e.name; });
