@@ -1,6 +1,6 @@
 import * as api from './api.js';
-import { createMap, addDot, show, addMe, askForCompass, drawRoute, HERE, DEST } from './map.js';
-import { time, toLocalInput, fromLocalInput, dayLabel, duration, untilText, distance, modeName, lineName, destination, addFavorite, isStreet, rideColors, streets, withLive } from './lib.js';
+import { createMap, addDot, show, runway, addMe, askForCompass, drawRoute, HERE, DEST } from './map.js';
+import { time, toLocalInput, fromLocalInput, dayLabel, duration, untilText, distance, modeName, lineName, destination, addFavorite, isStreet, metersBetween, rideColors, streets, withLive } from './lib.js';
 
 const view = document.getElementById('view');
 const trip = { from: null, to: null, by: 'all', when: 'now', at: '', results: null };
@@ -266,21 +266,131 @@ function legItem(l, it) {
     h('p', {}, 'ירידה ב-', h('bdi', {}, time(l.endTime)), ' בתחנת ', h('strong', {}, h('bdi', {}, l.to.name)))));
 }
 
-function stopsView() {
-  const mapEl = h('div', { className: 'backdrop' }), note = h('p', { className: 'toast', role: 'alert' });
-  const center = h('button', { type: 'button', className: 'locate', ariaLabel: 'חזרה למיקום שלי', onclick: () => { note.textContent = ''; askForCompass(); me.find(); } }, crosshair());
-  view.append(h('h1', { tabIndex: -1, className: 'hidden' }, 'תחנות סביבי'), mapEl, note, center);
-  const map = createMap(mapEl);
-  const returned = show(map, ISRAEL_CENTER);
-  let dot;
-  const me = startAtMe(map, { returned, onFound: (here, move) => { dot?.remove(); dot = addMe(map, here); if (move) show(map, [here]); }, onFail: () => { note.textContent = NO_LOCATION; } });
-  leave = me.stop;
+const NEARBY_NEEDS_LOCATION = 'לא התקבל מיקום. אפשר לאשר גישה בהגדרות הדפדפן, או להתקרב במפה וללחוץ על תחנה';
+const NEARBY = 5, NEXT = 3; // stops in the sheet, and departures under each
+async function nearestStops(here, signal) {
+  for (const d of [0.006, 0.02]) { // degrees, about 600 metres and then 2 kilometres
+    const found = await api.stopsIn({ north: here.lat + d, south: here.lat - d, east: here.lon + d, west: here.lon - d }, signal);
+    if (found.length) return found.map(s => ({ ...s, meters: metersBetween(here, s) })).sort((a, b) => a.meters - b.meters).slice(0, NEARBY);
+  }
+  return [];
 }
 
-function stopView(stopId) {
-  const title = h('h1', { tabIndex: -1 }, 'תחנה'), sub = h('p', { className: 'sub' }), body = h('div', {}, message('טוען זמנים'));
+/** The stops around a place with their next departures. update asks again, with estimates, so call it only while they are read. */
+function nearbyStops(here, onStop) {
+  const el = h('div', {}, message('מחפש תחנות קרובות')), stop = new AbortController();
+  let items;
+  const drawItem = i => {
+    const rows = i.board && withLive(i.board.stopTimes, i.live).slice(0, NEXT);
+    i.rows.replaceChildren(...!rows ? [h('li', {}, i.failed ? 'הזמנים לא התקבלו' : 'טוען זמנים')] : rows.length ? rows.map(departureRow) : [h('li', {}, 'אין יציאות קרובות')]);
+  };
+  const loadBoard = i => api.departures(i.stop.stopId, stop.signal).then(b => { i.board = b; }, () => { i.failed = true; }).then(() => drawItem(i));
+  const loadLive = i => api.liveDelays(i.stop.stopId, stop.signal).then(l => { i.live = l; }, () => { i.live = new Map(); }).then(() => drawItem(i));
+  const ready = (async function start() {
+    try {
+      items = (await nearestStops(here, stop.signal)).map(s => ({ stop: s, live: new Map(), rows: h('ul', { className: 'rows' }) }));
+    } catch {
+      if (!stop.signal.aborted) el.replaceChildren(failed(() => { el.replaceChildren(message('מחפש תחנות קרובות')); start(); }));
+      return;
+    }
+    items.forEach(drawItem);
+    el.replaceChildren(...items.length ? items.map(i => h('section', {},
+      h('button', { type: 'button', className: 'stop-name', onclick: () => onStop(i.stop) }, h('strong', {}, h('bdi', {}, i.stop.name)),
+        h('small', {}, [i.stop.stopCode && `תחנה ${i.stop.stopCode}`, distance(i.stop.meters)].filter(Boolean).join(' · '))), i.rows)) : [message('אין תחנות קרובות')],
+      h('p', { className: 'legend' }, Object.keys(QUALITY).map(quality)));
+    await Promise.all(items.map(loadBoard));
+  })();
+  return { el, here, stop: () => stop.abort(), redraw: () => items?.forEach(drawItem),
+    update: async () => { await ready; items?.forEach(i => { loadBoard(i); loadLive(i); }); } };
+}
+
+/** Lets a sheet be pulled up and down. The handle also opens and closes it with a tap or the keyboard. */
+function slide(sheet, handle, content, onOpen) {
+  let from = null, dragged = false;
+  const isOpen = () => sheet.classList.contains('open');
+  const set = open => {
+    const changed = open !== isOpen();
+    sheet.classList.toggle('open', open);
+    handle.ariaExpanded = open;
+    if (!open) content.scrollTop = 0;
+    if (open && changed) onOpen();
+  };
+  sheet.addEventListener('pointerdown', e => {
+    dragged = false;
+    if (e.isPrimary && !(isOpen() && content.contains(e.target))) from = { y: e.clientY, top: sheet.getBoundingClientRect().top };
+  });
+  sheet.addEventListener('pointermove', e => {
+    if (!from || !dragged && Math.abs(e.clientY - from.y) < 8) return;
+    if (!dragged) { dragged = true; sheet.setPointerCapture(e.pointerId); sheet.classList.add('dragging'); }
+    sheet.style.transform = `translateY(${Math.max(0, from.top + e.clientY - from.y - sheet.offsetTop)}px)`;
+  });
+  const end = e => {
+    if (from && dragged) {
+      const by = e.clientY - from.y;
+      sheet.classList.remove('dragging');
+      sheet.style.transform = '';
+      if (Math.abs(by) > 40) set(by < 0);
+    }
+    from = null;
+  };
+  sheet.addEventListener('pointerup', end);
+  sheet.addEventListener('pointercancel', end);
+  sheet.addEventListener('click', e => { if (dragged) { e.stopPropagation(); e.preventDefault(); } }, true); // the end of a pull is not a tap
+  handle.addEventListener('click', () => set(!isOpen()));
+  content.addEventListener('focusin', e => { if (e.target.matches(':focus-visible')) set(true); });
+  return { set, isOpen };
+}
+
+function stopsView() {
+  const mapEl = h('div', { className: 'backdrop' });
+  const center = h('button', { type: 'button', className: 'locate', ariaLabel: 'חזרה למיקום שלי', onclick: () => { askForCompass(); sheet.set(false); me.find(); } }, crosshair());
+  const handle = h('button', { type: 'button', className: 'handle', ariaExpanded: false, ariaLabel: 'רשימת התחנות' });
+  const heading = h('h1', { tabIndex: -1 }, 'תחנות בסביבה'), all = h('button', { type: 'button', className: 'text', hidden: true, onclick: () => showNearby() }, 'לתחנות בסביבה');
+  const content = h('div', { className: 'content' }, message('מאתר מיקום'));
+  const sheetEl = h('section', { className: 'sheet', ariaLabel: 'תחנות' }, h('div', { className: 'grip' }, handle, heading, all), content);
+  view.append(mapEl, center, sheetEl);
+
+  let dot, nearby, board;
+  const sheet = slide(sheetEl, handle, content, () => { if (!board) nearby?.update(); });
+  const put = (...parts) => { content.replaceChildren(...parts); content.scrollTop = 0; };
+  function showNearby() {
+    board?.stop(); board = null;
+    heading.hidden = false; all.hidden = true;
+    put(nearby?.el ?? message(NEARBY_NEEDS_LOCATION));
+    if (sheet.isOpen()) nearby?.update();
+  }
+  function showStop(s) {
+    board?.stop();
+    board = stopBoard(s.stopId, 'h2');
+    heading.hidden = true; all.hidden = false;
+    put(...board.parts);
+    sheet.set(true);
+    map.panInside([s.lat, s.lon], { paddingTopLeft: [40, 80 + runway()], paddingBottomRight: [40, sheetEl.offsetHeight + 16] });
+  }
+  const map = createMap(mapEl, showStop);
+  map.on('click', () => sheet.set(false));
+  const peek = () => innerHeight - center.getBoundingClientRect().bottom;
+  show(map, ISRAEL_CENTER, peek());
+  const me = startAtMe(map, {
+    onFound: (here, move) => {
+      dot?.remove(); dot = addMe(map, here);
+      if (move) show(map, [here], peek());
+      if (nearby && metersBetween(nearby.here, here) < 50) return;
+      nearby?.stop();
+      nearby = nearbyStops(here, showStop);
+      if (!board) showNearby();
+    },
+    onFail: () => { if (!nearby && !board) put(h('div', { role: 'alert' }, message(NEARBY_NEEDS_LOCATION))); },
+  });
+  // Estimates cost several requests a stop, so they are fetched only while the sheet is open.
+  const timer = setInterval(() => { if (!document.hidden && !board) sheet.isOpen() ? nearby?.update() : nearby?.redraw(); }, 60000);
+  leave = () => { clearInterval(timer); board?.stop(); nearby?.stop(); me.stop(); };
+}
+
+/** One stop's departures, kept up to date until stop is called. */
+function stopBoard(stopId, tag = 'h1') {
+  const title = h(tag, { tabIndex: -1 }, 'תחנה'), sub = h('p', { className: 'sub' }), body = h('div', {}, message('טוען זמנים'));
   const legend = h('p', { className: 'legend' }, Object.keys(QUALITY).map(quality)), note = h('p', { className: 'note', role: 'status' }, 'מחפש מיקומי אוטובוסים');
-  view.append(back('#stops'), title, sub, legend, note, body);
   const stop = new AbortController();
   let board = null, live = new Map();
   const draw = () => {
@@ -297,7 +407,7 @@ function stopView(stopId) {
     } catch {
       if (stop.signal.aborted) return;
       if (board) sub.textContent = 'העדכון האחרון לא הצליח, הזמנים עלולים להיות ישנים';
-      else body.replaceChildren(failed(render));
+      else body.replaceChildren(failed(refresh));
     }
   }
   async function loadLive() {
@@ -315,8 +425,14 @@ function stopView(stopId) {
   const refresh = () => { if (!document.hidden) { loadBoard(); loadLive(); } };
   const timer = setInterval(refresh, 60000); // the positions change about once a minute
   document.addEventListener('visibilitychange', refresh);
-  leave = () => { stop.abort(); clearInterval(timer); document.removeEventListener('visibilitychange', refresh); };
   refresh();
+  return { parts: [title, sub, legend, note, body], stop: () => { stop.abort(); clearInterval(timer); document.removeEventListener('visibilitychange', refresh); } };
+}
+
+function stopView(stopId) {
+  const board = stopBoard(stopId);
+  view.append(back('#stops'), ...board.parts);
+  leave = board.stop;
 }
 
 function departureRow({ s, at, quality: q }) {
@@ -339,7 +455,26 @@ function render() {
   else if (name === 'about') aboutView();
   else if (name === 'stop' && arg) stopView(decodeURIComponent(arg));
   else planView();
-  scrollTo(0, 0);
+  scrollTo(0, runway());
 }
 addEventListener('hashchange', () => { render(); view.querySelector('h1')?.focus({ preventScroll: true }); });
+if (navigator.standalone === false) document.documentElement.classList.add('iphone-tab'); // only iPhones and iPads have this property
 render();
+
+// The host lets phones keep old files for ten minutes, and an open tab keeps them for longer. Reloads when the site has changed.
+const tags = async cache => {
+  const files = performance.getEntriesByType('resource').map(r => r.name).filter(f => f.startsWith(new URL('.', location.href)) && /\.(js|css)$/.test(f) && !f.includes('/vendor/'));
+  return (await Promise.all([location.pathname, ...new Set(files)].map(async f => (await fetch(f, { cache })).headers.get('etag')?.replace('W/', '')))).join();
+};
+const running = tags('force-cache');
+async function update() {
+  if (document.hidden) return;
+  const changed = await tags('no-cache') !== await running;
+  // Not while something is being read, and at most once a minute, in case servers disagree on the version.
+  if (!changed || trip.to || !view.querySelector('.sheet:not(.open)') || Date.now() - (sessionStorage.updated ?? 0) < 60000) return;
+  sessionStorage.updated = Date.now();
+  location.reload();
+}
+const checkVersion = () => update().catch(() => {}); // offline, or storage is blocked
+document.addEventListener('visibilitychange', checkVersion);
+checkVersion();

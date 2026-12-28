@@ -6,8 +6,14 @@ import { streetMap } from './street-map.js';
 const INK = '#1c1d1a';
 let left = null; // where the map stood when a stop was opened from it, to return there
 
-/** Draws the stops in view once the map is close enough. Tapping one opens its departures. */
-function showStops(map) {
+/** Opens the stop's own page, to return to this map as it was. */
+function openPage(stop, map) {
+  left = { hash: location.hash, center: map.getCenter(), zoom: map.getZoom() };
+  location.hash = `#stop/${encodeURIComponent(stop.stopId)}`;
+}
+
+/** Draws the stops in view once the map is close enough. Tapping one calls onStop. */
+function showStops(map, onStop) {
   const dots = Leaflet.layerGroup().addTo(map);
   let timer, request;
   const load = async () => {
@@ -16,10 +22,7 @@ function showStops(map) {
     try {
       const stops = await stopsIn({ north: b.getNorth(), south: b.getSouth(), east: b.getEast(), west: b.getWest() }, mine.signal);
       dots.clearLayers();
-      for (const s of stops) Leaflet.marker([s.lat, s.lon], { icon: stopIcon(s), alt: s.name, title: s.name }).addTo(dots).on('click', () => {
-        left = { hash: location.hash, center: map.getCenter(), zoom: map.getZoom() };
-        location.hash = `#stop/${encodeURIComponent(s.stopId)}`;
-      });
+      for (const s of stops) Leaflet.marker([s.lat, s.lon], { icon: stopIcon(s), alt: s.name, title: s.name }).addTo(dots).on('click', () => onStop(s, map));
     } catch { /* The map stays usable without stops, and the next move tries again. */ }
   };
   map.on('moveend', () => { clearTimeout(timer); request?.abort(); timer = setTimeout(load, 400); });
@@ -27,7 +30,7 @@ function showStops(map) {
 }
 
 /** Map with the stops on it. The info button sits at the top because a panel may cover the bottom. */
-export function createMap(el) {
+export function createMap(el, onStop = openPage) {
   el.dir = 'ltr';
   const map = Leaflet.map(el, { zoomControl: false, attributionControl: false, maxZoom: 19, renderer: Leaflet.canvas({ tolerance: 10 }) });
   const info = Leaflet.control({ position: 'topleft' });
@@ -35,7 +38,7 @@ export function createMap(el) {
   info.addTo(map);
   const street = Leaflet.layerGroup().addTo(map);
   streetMap().then(drawn => street.addLayer(drawn ?? Leaflet.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 })));
-  showStops(map);
+  showStops(map, onStop);
   return map;
 }
 
@@ -73,10 +76,13 @@ function restored(map) {
   return true;
 }
 
+/** How far the top of a map screen is scrolled behind the phone's clock. */
+export const runway = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--runway'));
+
 /** Fits the places above whatever covers the bottom. Returns true if it went back to an earlier view instead. */
 export function show(map, places, bottom = 0) {
   if (restored(map)) return true;
-  map.fitBounds(places.map(p => [p.lat, p.lon]), { maxZoom: 16, paddingTopLeft: [32, 72], paddingBottomRight: [32, bottom + 32], animate: false });
+  map.fitBounds(places.map(p => [p.lat, p.lon]), { maxZoom: 16, paddingTopLeft: [32, 72 + runway()], paddingBottomRight: [32, bottom + 32], animate: false });
 }
 
 export function drawRoute(map, it) {
