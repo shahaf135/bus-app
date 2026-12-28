@@ -4,8 +4,8 @@ import { stopsIn } from './api.js';
 
 const INK = '#1c1d1a', SIGN = '#ffcb05';
 const BASES = {
-  'לוויין': ['https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', 'Esri, Vantor, Earthstar Geographics, GIS User Community'],
-  'מפה': ['https://tile.openstreetmap.org/{z}/{x}/{y}.png', '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'],
+  'לוויין': 'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+  'מפה': 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
 };
 let base = 'לוויין'; // kept while moving between screens
 let left = null; // where the map stood when a stop was opened from it, to return there
@@ -20,7 +20,7 @@ function showStops(map) {
     try {
       const stops = await stopsIn({ north: b.getNorth(), south: b.getSouth(), east: b.getEast(), west: b.getWest() }, mine.signal);
       dots.clearLayers();
-      for (const s of stops) addDot(dots, s, s.name, STOP).on('click', () => {
+      for (const s of stops) Leaflet.marker([s.lat, s.lon], { icon: stopIcon(s), alt: s.name, title: s.name }).addTo(dots).on('click', () => {
         left = { hash: location.hash, center: map.getCenter(), zoom: map.getZoom() };
         location.hash = `#stop/${encodeURIComponent(s.stopId)}`;
       });
@@ -33,9 +33,11 @@ function showStops(map) {
 /** Map with a satellite / street switch. Controls sit at the top because a panel may cover the bottom. */
 export function createMap(el) {
   el.dir = 'ltr';
-  const map = Leaflet.map(el, { zoomControl: false, renderer: Leaflet.canvas({ tolerance: 10 }) });
-  map.attributionControl.setPosition('topleft').setPrefix(false);
-  const layers = Object.fromEntries(Object.entries(BASES).map(([name, [url, attribution]]) => [name, Leaflet.tileLayer(url, { maxZoom: 19, attribution })]));
+  const map = Leaflet.map(el, { zoomControl: false, attributionControl: false, renderer: Leaflet.canvas({ tolerance: 10 }) });
+  const info = Leaflet.control({ position: 'topleft' });
+  info.onAdd = () => Object.assign(document.createElement('a'), { className: 'info', href: '#about', textContent: 'i', ariaLabel: 'מקורות הנתונים והמפות' });
+  info.addTo(map);
+  const layers = Object.fromEntries(Object.entries(BASES).map(([name, url]) => [name, Leaflet.tileLayer(url, { maxZoom: 19 })]));
   layers[base].addTo(map);
   Leaflet.control.layers(layers, null, { collapsed: false, position: 'topright' }).addTo(map);
   map.on('baselayerchange', e => { base = e.name; });
@@ -48,7 +50,10 @@ export const addDot = (map, p, name, options) => Leaflet.circleMarker([p.lat, p.
 
 export const HERE = { fillColor: '#1a73e8', color: '#fff' };
 export const DEST = { fillColor: '#d93025', color: '#fff', radius: 10 };
-const STOP = { fillColor: SIGN, radius: 9 };
+// The signs stand on their stop: the foot of the pole marks the place.
+const sign = name => Leaflet.icon({ iconUrl: `stop-${name}.svg`, iconSize: [27, 36], iconAnchor: [13, 35] });
+const BUS = sign('bus'), RAIL = sign('rail');
+const stopIcon = s => s.modes?.length && !s.modes.some(m => m === 'BUS' || m === 'COACH') ? RAIL : BUS;
 
 /** True once, when coming back from a stop that was opened from this screen's map. */
 function restored(map) {

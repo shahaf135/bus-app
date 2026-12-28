@@ -137,7 +137,7 @@ function planView() {
     placeField({ label: 'מוצא', value: trip.from, withLocation: true, onPick: p => { trip.from = p; picked(); } }),
     placeField({ label: 'יעד', value: trip.to, extra: [save, swap], onPick: p => { trip.to = p; picked(); } }),
     h('div', { className: 'when' }, by, when, at), error,
-    h('button', { className: 'primary' }, 'חיפוש מסלול'), credits());
+    h('button', { className: 'primary' }, 'חיפוש מסלול'));
   view.classList.add('over-map');
   view.append(mapEl, form);
 
@@ -164,10 +164,16 @@ function planView() {
   }).catch(() => {});
 }
 
-const credits = () => h('footer', {}, 'נתוני נסיעה: ', h('a', { href: 'https://transitous.org/sources/', target: '_blank', rel: 'noopener' }, 'Transitous'),
-  ' · מפות וכתובות: ', h('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener' }, 'OpenStreetMap'),
-  ' · מיקומי אוטובוסים: ', h('a', { href: 'https://open-bus-map-search.hasadna.org.il/', target: '_blank', rel: 'noopener' }, 'תחבורה ציבורית פתוחה'),
-  ' · תצלומים: Esri', ' · ', h('a', { href: 'https://github.com/shahaf135/bus-app', target: '_blank', rel: 'noopener' }, 'קוד ויצירת קשר'));
+// The licences of the data and the maps require these credits. They open from the info button on every map.
+function aboutView() {
+  const link = (text, href) => h('li', {}, h('a', { href, target: '_blank', rel: 'noopener' }, text));
+  view.append(back('#plan'), h('h1', { tabIndex: -1 }, 'מקורות ויצירת קשר'), h('ul', { className: 'about' },
+    link('נתוני נסיעה: Transitous', 'https://transitous.org/sources/'),
+    link('מפות וכתובות: © OpenStreetMap', 'https://www.openstreetmap.org/copyright'),
+    link('מיקומי אוטובוסים: תחבורה ציבורית פתוחה', 'https://open-bus-map-search.hasadna.org.il/'),
+    link('תצלומי לוויין: Esri, Vantor, Earthstar Geographics, GIS User Community', 'https://www.esri.com/'),
+    link('קוד ויצירת קשר', 'https://github.com/shahaf135/bus-app')));
+}
 
 async function resultsView() {
   if (!trip.from || !trip.to) return location.replace('#plan');
@@ -271,7 +277,7 @@ function stopsView() {
   }
   view.append(h('h1', { tabIndex: -1 }, 'מתי מגיע האוטובוס'),
     h('div', { className: 'panel' }, placeField({ label: 'תחנה', stopsOnly: true, onPick: s => s && openStop(s) }),
-      h('button', { type: 'button', className: 'primary', onclick: () => nearby() }, 'תחנות לידי')), results, credits());
+      h('button', { type: 'button', className: 'primary', onclick: () => nearby() }, 'תחנות לידי')), results);
   if (nearHere) nearby(nearHere);
 }
 
@@ -284,7 +290,7 @@ async function nearbyStops(here) {
 function stopView(stopId) {
   const title = h('h1', { tabIndex: -1 }, 'תחנה'), sub = h('p', { className: 'sub' }), body = h('div', {}, message('טוען זמנים'));
   const legend = h('p', { className: 'legend' }, Object.keys(QUALITY).map(quality)), note = h('p', { className: 'note', role: 'status' }, 'מחפש מיקומי אוטובוסים');
-  view.append(back('#stops'), title, sub, legend, note, body, credits());
+  view.append(back('#stops'), title, sub, legend, note, body);
   const stop = new AbortController();
   let board = null, live = new Map();
   const draw = () => {
@@ -340,6 +346,7 @@ function render() {
   if (name === 'results') resultsView();
   else if (name === 'trip') tripView(+arg);
   else if (name === 'stops') stopsView();
+  else if (name === 'about') aboutView();
   else if (name === 'stop' && arg) stopView(decodeURIComponent(arg));
   else planView();
   scrollTo(0, 0);

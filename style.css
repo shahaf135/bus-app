@@ -48,8 +48,6 @@ a.primary { display: inline-flex; align-items: center; text-decoration: none }
 .message { padding: 32px 16px; text-align: center; color: var(--muted) }
 .back { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; margin-bottom: 8px; text-decoration: none }
 .sub { margin: -8px 0 16px; color: var(--muted) }
-footer { margin-top: 24px; font-size: 14px; color: var(--muted) }
-footer a { display: inline-block; padding: 8px 0 }
 
 /* The route number as it is painted on the stop sign */
 .plate { display: inline-block; min-width: 44px; padding: 0 8px; text-align: center; font-weight: 600; line-height: 28px; background: var(--sign); color: var(--ink); border-radius: 4px }
@@ -102,8 +100,6 @@ details li { padding: 4px 0; color: var(--muted) }
 .over-map header { display: flex; align-items: center; gap: 8px }
 .over-map header img { border-radius: 8px }
 .over-map h1 { font-size: 20px; margin: 0 }
-.over-map footer { margin: 0 }
-.over-map footer a { padding: 4px 0 }
 .over-map .when { grid-template-columns: 1fr 1fr }
 .when input { grid-column: 1 / -1 }
 /* Favorites take a row, so give up some map to keep the search button in view */
@@ -118,7 +114,9 @@ details li { padding: 4px 0; color: var(--muted) }
 
 .leaflet-container { font: 14px/1.4 Plex, system-ui, sans-serif }
 .backdrop .leaflet-top { top: env(safe-area-inset-top) }
-.leaflet-container .leaflet-control-attribution { max-width: 55vw; font-size: 11px; color: #1c1d1a }
+.leaflet-container .info { display: grid; place-items: center; width: 32px; height: 32px; font-weight: 600; color: #1c1d1a; background: #fff; border-radius: 50%; text-decoration: none; box-shadow: 0 1px 4px rgb(0 0 0 / .3); position: relative }
+.info::after { content: ""; position: absolute; inset: -6px }
+.about a { display: flex; align-items: center; min-height: 44px }
 .leaflet-container .leaflet-control-layers { color-scheme: light; padding: 0 12px; color: #1c1d1a; border: 0; border-radius: 8px; box-shadow: 0 1px 4px rgb(0 0 0 / .3) }
 .leaflet-control-layers-base { display: flex; gap: 12px }
 .leaflet-control-layers-base label { display: flex; align-items: center; min-height: 44px; font-size: 14px }
